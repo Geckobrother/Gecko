@@ -35,10 +35,33 @@ Format: Datum, Quelle/Link, Erkenntnis.
   passende Schlüssel. Nützlich für Format-/Strukturanalyse (REA), aber kein direkter Weg zu
   "Chip-Architektur verstehen" — dafür eher öffentliche AMD-Custom-APU-Dokumentation der
   Xbox-One-SoC oder ein echter Hardware-Dump nötig.
-- Offen: REA (`reverse-engineer-anything`, MCP-Server `rea-agents`) ist bei Claude Code
-  registriert, aktiviert sich aber erst nach einem Session-Neustart. Danach: XVD-Header
-  vollständig mit REA/öffentlicher XVD-Spec durchgehen, und `host.xvd`/`system.xvd` (größere,
-  wichtigere Images) auf dieselbe Art prüfen.
+- Update: Session-Neustart (Fenster schließen/öffnen) hat die REA-MCP-Registrierung bei
+  Claude Code **nicht** aktiviert (lief weiter als derselbe Prozess). Lösung: REA hat neben
+  dem MCP-Modus auch einen direkten CLI-Modus (`npx rea-agents <command> ...`), der ganz
+  ohne MCP-Registrierung funktioniert — darüber lief die weitere Analyse.
+- `inspect-firmware-regions` (nutzt binwalk) hat ein hartes, nicht überschreibbares
+  Datei-Größenlimit von ~8 MB pro Aufruf — keine unserer XVD-Dateien (kleinste: `extfw.xvd`,
+  ~11 MB) passt darunter. Direkter `binwalk`-Aufruf (Paket via `apt-get install binwalk`
+  installiert) auf `extfw.xvd` lieferte nur hunderte falsch-positive "Zlib/LZMA compressed
+  data"-Treffer — typisches Rauschen bei hoher Byte-Entropie, keine echten Treffer.
+- `inspect-byte-entropy` (REA, ohne Größenlimit) kartierte `host.xvd` (68.087.808 Bytes)
+  vollständig in Blöcke:
+  - 0x0000–0x1000: niedrige Entropie (Signatur/Header, siehe oben)
+  - 0x4000–0x65000 (~387 KB): hohe Entropie (vermutlich Hashtree/Merkle-Baum über die
+    Nutzdaten-Blöcke)
+  - 0x65000–0x85000 (128 KB): niedrige Entropie → **komplett Null-Padding** (Alignment),
+    keine versteckten Klartextdaten
+  - 0x85000 bis Dateiende (~64,4 MB): durchgehend hohe Entropie → verschlüsselter
+    Nutzdatenbereich
+- Einordnung: Das deckt sich exakt mit dem erwarteten, öffentlich dokumentierten XVD-Aufbau
+  (Signatur → Header → Hashtree → Padding → verschlüsselte Nutzdaten). Ohne die passenden
+  Gerät-/Release-Schlüssel ist an dieser Stelle static nichts weiter rauszuholen — das ist
+  die erwartete Verschlüsselungsgrenze, kein Werkzeug-Problem.
+- Empfehlung für den nächsten Schritt: Aufwand nicht weiter in dieses verschlüsselte Blob
+  stecken, sondern in die zwei Dinge, die tatsächlich über diese Grenze hinaushelfen würden:
+  (a) öffentlich bekannte Xbox-One-Hypervisor-/Kernel-Exploits (siehe "Offene Fragen" oben),
+  (b) dokumentierte AMD-Custom-APU-Architektur der Xbox One (öffentlich, unabhängig von
+  Verschlüsselung).
 
 <!-- Neue Einträge oben anfügen, z. B.:
 ### 2026-xx-xx
